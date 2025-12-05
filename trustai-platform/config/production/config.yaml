@@ -1,0 +1,93 @@
+# TrustAI Production Configuration
+environment: production
+debug: false
+
+# Database configuration
+database:
+  url: "${DATABASE_URL}"
+  pool_size: 20
+  max_overflow: 30
+  pool_timeout: 30
+  pool_recycle: 900
+
+# Redis configuration
+redis:
+  url: "${REDIS_URL}"
+  timeout: 5
+  retry_on_timeout: true
+
+# AWS configuration
+aws:
+  region: "${AWS_REGION}"
+  access_key_id: "${AWS_ACCESS_KEY_ID}"
+  secret_access_key: "${AWS_SECRET_ACCESS_KEY}"
+  s3_bucket: "${S3_BUCKET}"
+
+# Security configuration
+security:
+  jwt_secret: "${JWT_SECRET}"
+  jwt_algorithm: "HS256"
+  jwt_expiration_hours: 4
+  password_min_length: 16
+  max_login_attempts: 3
+  lockout_duration_minutes: 60
+
+# API configuration
+api:
+  host: "0.0.0.0"
+  port: 8000
+  workers: 8
+  timeout: 300
+  max_request_size: "200MB"
+  rate_limit:
+    requests_per_minute: 100
+    burst_size: 20
+
+# Monitoring configuration
+monitoring:
+  enabled: true
+  metrics_endpoint: "/metrics"
+  health_endpoint: "/health"
+  logging:
+    level: "WARNING"
+    format: "json"
+
+# Service configuration
+services:
+  control_plane:
+    enabled: true
+    replicas: 5
+  
+  fhe_cluster:
+    enabled: true
+    workers: 20
+    max_concurrent_tasks: 100
+  
+  federated_orchestrator:
+    enabled: true
+    max_rounds: 1000
+    min_clients: 10
+  
+  zk_engine:
+    enabled: true
+    circuit_timeout: 1200
+  
+  connector_agent:
+    enabled: true
+    attestation_required: true
+
+# Feature flags
+features:
+  encrypted_inference: true
+  federated_learning: true
+  zk_proofs: true
+  multi_tenancy: true
+  attestation: true
+  advanced_analytics: true
+
+# Compliance settings
+compliance:
+  audit_logging: true
+  data_retention_days: 365
+  gdpr_enabled: true
+  soc2_enabled: true

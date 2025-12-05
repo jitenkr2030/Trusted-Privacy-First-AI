@@ -1,0 +1,39 @@
+{
+  "name": "trustai-zk-engine",
+  "version": "1.0.0",
+  "description": "Zero-knowledge proof generation engine for TrustAI",
+  "main": "generate_proof.js",
+  "scripts": {
+    "start": "node generate_proof.js",
+    "dev": "nodemon generate_proof.js",
+    "test": "jest",
+    "lint": "eslint .",
+    "build:circuits": "node scripts/build-circuits.js",
+    "generate:keys": "node scripts/generate-keys.js"
+  },
+  "dependencies": {
+    "express": "^4.18.2",
+    "cors": "^2.8.5",
+    "helmet": "^7.1.0",
+    "multer": "^1.4.5-lts.1",
+    "crypto": "^1.0.1",
+    "fs": "^0.0.1-security",
+    "path": "^0.12.7",
+    "uuid": "^9.0.1"
+  },
+  "devDependencies": {
+    "nodemon": "^3.0.2",
+    "jest": "^29.7.0",
+    "eslint": "^8.55.0"
+  },
+  "keywords": [
+    "zkp",
+    "zero-knowledge",
+    "proof",
+    "circom",
+    "halo2",
+    "privacy"
+  ],
+  "author": "TrustAI Team",
+  "license": "UNLICENSED"
+}

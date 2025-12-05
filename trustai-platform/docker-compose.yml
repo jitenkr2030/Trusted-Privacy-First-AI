@@ -1,0 +1,218 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: trustai-postgres
+    environment:
+      POSTGRES_DB: trustai
+      POSTGRES_USER: trustai
+      POSTGRES_PASSWORD: trustai_secure_password
+      POSTGRES_HOST_AUTH_METHOD: scram-sha-256
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./scripts/init-db.sql:/docker-entrypoint-initdb.d/init.sql
+    ports:
+      - "5432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U trustai"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - trustai-network
+
+  # Redis Cache
+  redis:
+    image: redis:7-alpine
+    container_name: trustai-redis
+    command: redis-server --appendonly yes --requirepass redis_password
+    volumes:
+      - redis_data:/data
+    ports:
+      - "6379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "--raw", "incr", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+    networks:
+      - trustai-network
+
+  # Control Plane API
+  control-plane:
+    build:
+      context: .
+      dockerfile: services/control-plane/Dockerfile
+    container_name: trustai-control-plane
+    environment:
+      - DATABASE_URL=postgresql://trustai:trustai_secure_password@postgres:5432/trustai
+      - REDIS_URL=redis://:redis_password@redis:6379/0
+      - JWT_SECRET=development_jwt_secret_key_please_change_in_production
+      - S3_BUCKET=trustai-artifacts-dev
+      - AWS_REGION=us-east-1
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-test}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-test}
+    ports:
+      - "8000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./services/control-plane/app:/app/app:ro
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - trustai-network
+
+  # FHE Cluster Worker
+  fhe-worker:
+    build:
+      context: .
+      dockerfile: services/fhe-cluster/Dockerfile
+    container_name: trustai-fhe-worker
+    environment:
+      - REDIS_URL=redis://:redis_password@redis:6379/0
+      - WORKER_ID=fhe-worker-001
+      - FHE_ENGINE=tenseal
+    ports:
+      - "8081:8081"
+    depends_on:
+      redis:
+        condition: service_healthy
+    volumes:
+      - fhe_models:/app/models
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8081/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - trustai-network
+
+  # Federated Learning Orchestrator
+  federated-orch:
+    build:
+      context: .
+      dockerfile: services/federated-orch/Dockerfile
+    container_name: trustai-federated-orch
+    environment:
+      - DATABASE_URL=postgresql://trustai:trustai_secure_password@postgres:5432/trustai
+      - REDIS_URL=redis://:redis_password@redis:6379/0
+      - ORCHESTRATOR_ID=federated-orch-001
+    ports:
+      - "8082:8082"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    volumes:
+      - ./services/federated-orch/rounds:/app/rounds
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8082/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - trustai-network
+
+  # ZK Proof Engine
+  zk-engine:
+    build:
+      context: .
+      dockerfile: services/zk-engine/Dockerfile
+    container_name: trustai-zk-engine
+    environment:
+      - NODE_ENV=development
+      - PORT=8083
+    ports:
+      - "8083:8083"
+    volumes:
+      - ./services/zk-engine/circuits:/app/circuits
+      - ./services/zk-engine/proofs:/app/proofs
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8083/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - trustai-network
+
+  # Connector Agent (for testing)
+  connector-agent:
+    build:
+      context: .
+      dockerfile: services/connector-agent/Dockerfile
+    container_name: trustai-connector-agent
+    environment:
+      - SERVER_URL=http://control-plane:8000
+      - TENANT_ID=test-tenant-001
+      - KMS_KEY_ID=test-key-id
+      - AWS_REGION=us-east-1
+      - AWS_ACCESS_KEY_ID=${AWS_ACCESS_KEY_ID:-test}
+      - AWS_SECRET_ACCESS_KEY=${AWS_SECRET_ACCESS_KEY:-test}
+    ports:
+      - "8080:8080"
+    depends_on:
+      control-plane:
+        condition: service_healthy
+    networks:
+      - trustai-network
+
+  # Monitoring - Prometheus
+  prometheus:
+    image: prom/prometheus:latest
+    container_name: trustai-prometheus
+    command:
+      - '--config.file=/etc/prometheus/prometheus.yml'
+      - '--storage.tsdb.path=/prometheus'
+      - '--web.console.libraries=/etc/prometheus/console_libraries'
+      - '--web.console.templates=/etc/prometheus/consoles'
+      - '--storage.tsdb.retention.time=200h'
+      - '--web.enable-lifecycle'
+    ports:
+      - "9090:9090"
+    volumes:
+      - ./monitoring/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml
+      - prometheus_data:/prometheus
+    networks:
+      - trustai-network
+
+  # Monitoring - Grafana
+  grafana:
+    image: grafana/grafana:latest
+    container_name: trustai-grafana
+    environment:
+      - GF_SECURITY_ADMIN_PASSWORD=admin
+      - GF_USERS_ALLOW_SIGN_UP=false
+    ports:
+      - "3000:3000"
+    volumes:
+      - grafana_data:/var/lib/grafana
+      - ./monitoring/grafana/provisioning:/etc/grafana/provisioning
+      - ./monitoring/grafana/dashboards:/var/lib/grafana/dashboards
+    depends_on:
+      - prometheus
+    networks:
+      - trustai-network
+
+volumes:
+  postgres_data:
+  redis_data:
+  prometheus_data:
+  grafana_data:
+  fhe_models:
+
+networks:
+  trustai-network:
+    driver: bridge
+    ipam:
+      config:
+        - subnet: 172.20.0.0/16

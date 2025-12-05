@@ -1,0 +1,11 @@
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: trustai-platform
+  labels:
+    name: trustai-platform
+    environment: production
+    managed-by: terraform
+spec:
+  finalizers:
+  - kubernetes

@@ -1,0 +1,347 @@
+# Global settings
+global:
+  imageRegistry: ""
+  imagePullSecrets: []
+  storageClass: ""
+
+# Platform configuration
+platform:
+  name: trustai-platform
+  namespace: trustai-platform
+  domain: trustai.ai
+  replicaCount: 3
+  
+  # Service configurations
+  services:
+    controlPlane:
+      enabled: true
+      replicaCount: 3
+      image:
+        repository: trustai/control-plane
+        tag: "1.0.0"
+        pullPolicy: IfNotPresent
+      service:
+        type: ClusterIP
+        port: 8000
+      resources:
+        limits:
+          cpu: 1000m
+          memory: 2Gi
+        requests:
+          cpu: 500m
+          memory: 1Gi
+      
+    connectorAgent:
+      enabled: true
+      replicaCount: 2
+      image:
+        repository: trustai/connector-agent
+        tag: "1.0.0"
+        pullPolicy: IfNotPresent
+      service:
+        type: ClusterIP
+        port: 8080
+      resources:
+        limits:
+          cpu: 500m
+          memory: 1Gi
+        requests:
+          cpu: 250m
+          memory: 512Mi
+      
+    fheCluster:
+      enabled: true
+      replicaCount: 5
+      image:
+        repository: trustai/fhe-cluster
+        tag: "1.0.0"
+        pullPolicy: IfNotPresent
+      service:
+        type: ClusterIP
+        port: 8081
+      resources:
+        limits:
+          cpu: 2000m
+          memory: 4Gi
+        requests:
+          cpu: 1000m
+          memory: 2Gi
+      
+    federatedOrchestrator:
+      enabled: true
+      replicaCount: 2
+      image:
+        repository: trustai/federated-orch
+        tag: "1.0.0"
+        pullPolicy: IfNotPresent
+      service:
+        type: ClusterIP
+        port: 8082
+      resources:
+        limits:
+          cpu: 1000m
+          memory: 2Gi
+        requests:
+          cpu: 500m
+          memory: 1Gi
+      
+    zkEngine:
+      enabled: true
+      replicaCount: 3
+      image:
+        repository: trustai/zk-engine
+        tag: "1.0.0"
+        pullPolicy: IfNotPresent
+      service:
+        type: ClusterIP
+        port: 8083
+      resources:
+        limits:
+          cpu: 2000m
+          memory: 4Gi
+        requests:
+          cpu: 1000m
+          memory: 2Gi
+      
+    complianceSuite:
+      enabled: true
+      replicaCount: 2
+      image:
+        repository: trustai/compliance-suite
+        tag: "1.0.0"
+        pullPolicy: IfNotPresent
+      service:
+        type: ClusterIP
+        port: 8084
+      resources:
+        limits:
+          cpu: 1000m
+          memory: 2Gi
+        requests:
+          cpu: 500m
+          memory: 1Gi
+
+# Database configuration
+postgresql:
+  enabled: true
+  auth:
+    database: trustai
+    username: trustai
+    password: "secure_password_change_me"
+  primary:
+    persistence:
+      enabled: true
+      size: 100Gi
+  resources:
+    limits:
+      cpu: 2000m
+      memory: 4Gi
+    requests:
+      cpu: 1000m
+      memory: 2Gi
+
+# Redis configuration
+redis:
+  enabled: true
+  auth:
+    enabled: true
+    password: "redis_password_change_me"
+  master:
+    persistence:
+      enabled: true
+      size: 20Gi
+  replica:
+    replicaCount: 2
+    resources:
+      limits:
+        cpu: 500m
+        memory: 1Gi
+      requests:
+        cpu: 250m
+        memory: 512Mi
+
+# Ingress configuration
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/force-ssl-redirect: "true"
+    nginx.ingress.kubernetes.io/rate-limit: "100"
+  hosts:
+    - host: api.trustai.ai
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: trustai-tls
+      hosts:
+        - api.trustai.ai
+
+# Monitoring configuration
+monitoring:
+  enabled: true
+  prometheus:
+    enabled: true
+    scrapeInterval: 30s
+  grafana:
+    enabled: true
+    persistence:
+      enabled: true
+      size: 10Gi
+
+# Security configuration
+security:
+  networkPolicy:
+    enabled: true
+  podSecurityPolicy:
+    enabled: true
+  serviceAccount:
+    create: true
+    annotations: {}
+    name: ""
+
+# Resource limits and requests
+resources:
+  limits:
+    cpu: 1000m
+    memory: 2Gi
+  requests:
+    cpu: 500m
+    memory: 1Gi
+
+# Autoscaling configuration
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 80
+  targetMemoryUtilizationPercentage: 80
+
+# Pod configuration
+podAnnotations:
+  prometheus.io/scrape: "true"
+  prometheus.io/port: "9090"
+  prometheus.io/path: "/metrics"
+
+podSecurityContext:
+  runAsNonRoot: true
+  runAsUser: 1000
+  fsGroup: 2000
+
+securityContext:
+  allowPrivilegeEscalation: false
+  readOnlyRootFilesystem: true
+  runAsNonRoot: true
+  runAsUser: 1000
+  capabilities:
+    drop:
+    - ALL
+
+# Service configuration
+service:
+  type: ClusterIP
+  port: 80
+
+# Node selector
+nodeSelector: {}
+
+# Tolerations
+tolerations: []
+
+# Affinity
+affinity:
+  podAntiAffinity:
+    preferredDuringSchedulingIgnoredDuringExecution:
+    - weight: 100
+      podAffinityTerm:
+        labelSelector:
+          matchExpressions:
+          - key: app
+            operator: In
+            values:
+            - trustai-platform
+        topologyKey: kubernetes.io/hostname
+
+# Health checks
+livenessProbe:
+  httpGet:
+    path: /health
+    port: http
+  initialDelaySeconds: 30
+  periodSeconds: 10
+  timeoutSeconds: 5
+  failureThreshold: 3
+
+readinessProbe:
+  httpGet:
+    path: /health
+    port: http
+  initialDelaySeconds: 5
+  periodSeconds: 5
+  timeoutSeconds: 3
+  failureThreshold: 3
+
+# Config maps and secrets
+configMaps:
+  application:
+    enabled: true
+    data:
+      environment: "production"
+      log_level: "INFO"
+      metrics_enabled: "true"
+
+secrets:
+  application:
+    enabled: true
+    data:
+      jwt_secret: "change_this_secret_in_production"
+      encryption_key: "change_this_encryption_key_in_production"
+      database_url: "postgresql://trustai:secure_password_change_me@postgresql:5432/trustai"
+      redis_url: "redis://:redis_password_change_me@redis:6379/0"
+
+# Persistence
+persistence:
+  enabled: true
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  size: 20Gi
+
+# Pod disruption budget
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 2
+
+# Service monitor for Prometheus
+serviceMonitor:
+  enabled: true
+  interval: 30s
+  path: /metrics
+  port: http
+  scheme: http
+  tlsConfig: {}
+
+# Network policy
+networkPolicy:
+  enabled: true
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              name: ingress-nginx
+      ports:
+        - protocol: TCP
+          port: 80
+        - protocol: TCP
+          port: 443
+  egress:
+    - {} # Allow all egress
+
+# RBAC
+rbac:
+  create: true
+  rules:
+    - apiGroups: [""]
+      resources: ["pods", "services", "endpoints"]
+      verbs: ["get", "list", "watch"]

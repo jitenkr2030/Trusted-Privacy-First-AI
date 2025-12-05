@@ -1,0 +1,13 @@
+# TrustAI FHE Cluster Worker Dependencies
+fastapi==0.104.1
+uvicorn[standard]==0.24.0
+redis==5.0.1
+numpy==1.24.3
+structlog==23.2.0
+pydantic==2.5.0
+cryptography==41.0.8
+tencentcloud-sdk-python==3.0.1089
+# FHE Libraries (optional)
+tenseal>=0.3.0  # Comment out if not available
+# Microsoft SEAL would go here if available
+# Homomorphic encryption libraries

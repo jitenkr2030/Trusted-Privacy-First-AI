@@ -1,0 +1,93 @@
+# TrustAI Development Configuration
+environment: development
+debug: true
+
+# Database configuration
+database:
+  url: "postgresql://trustai:trustai_dev_pass@localhost:5432/trustai_dev"
+  pool_size: 5
+  max_overflow: 10
+  pool_timeout: 30
+  pool_recycle: 3600
+
+# Redis configuration
+redis:
+  url: "redis://:redis_dev_pass@localhost:6379/0"
+  timeout: 5
+  retry_on_timeout: true
+
+# AWS configuration
+aws:
+  region: "us-east-1"
+  access_key_id: "${AWS_ACCESS_KEY_ID}"
+  secret_access_key: "${AWS_SECRET_ACCESS_KEY}"
+  s3_bucket: "trustai-artifacts-dev"
+
+# Security configuration
+security:
+  jwt_secret: "development_jwt_secret_please_change_in_production"
+  jwt_algorithm: "HS256"
+  jwt_expiration_hours: 24
+  password_min_length: 8
+  max_login_attempts: 5
+  lockout_duration_minutes: 30
+
+# API configuration
+api:
+  host: "0.0.0.0"
+  port: 8000
+  workers: 1
+  timeout: 300
+  max_request_size: "50MB"
+  rate_limit:
+    requests_per_minute: 1000
+    burst_size: 100
+
+# Monitoring configuration
+monitoring:
+  enabled: true
+  metrics_endpoint: "/metrics"
+  health_endpoint: "/health"
+  logging:
+    level: "DEBUG"
+    format: "json"
+
+# Service configuration
+services:
+  control_plane:
+    enabled: true
+    replicas: 1
+  
+  fhe_cluster:
+    enabled: true
+    workers: 2
+    max_concurrent_tasks: 10
+  
+  federated_orchestrator:
+    enabled: true
+    max_rounds: 100
+    min_clients: 2
+  
+  zk_engine:
+    enabled: true
+    circuit_timeout: 300
+  
+  connector_agent:
+    enabled: true
+    attestation_required: false
+
+# Feature flags
+features:
+  encrypted_inference: true
+  federated_learning: true
+  zk_proofs: true
+  multi_tenancy: true
+  attestation: false  # Disabled for development
+  advanced_analytics: true
+
+# Compliance settings
+compliance:
+  audit_logging: true
+  data_retention_days: 30
+  gdpr_enabled: false
+  soc2_enabled: false

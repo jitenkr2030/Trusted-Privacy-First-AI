@@ -1,0 +1,228 @@
+name: CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+
+env:
+  REGISTRY: ghcr.io
+  IMAGE_NAME: ${{ github.repository }}
+
+jobs:
+  # Code Quality and Security
+  quality:
+    name: Code Quality & Security
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.21'
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '18'
+
+      # Python Code Quality
+      - name: Install Python dependencies
+        run: |
+          pip install -r services/control-plane/requirements.txt
+          pip install -r services/fhe-cluster/requirements.txt
+          pip install -r services/federated-orch/requirements.txt
+
+      - name: Python Linting
+        run: |
+          pip install flake8 black isort mypy
+          flake8 services/control-plane/ services/fhe-cluster/ services/federated-orch/
+          black --check services/control-plane/ services/fhe-cluster/ services/federated-orch/
+          isort --check-only services/control-plane/ services/fhe-cluster/ services/federated-orch/
+
+      # Python Security
+      - name: Python Security Scan
+        run: |
+          pip install bandit safety
+          bandit -r services/control-plane/ services/fhe-cluster/ services/federated-orch/
+          safety check
+
+      # Go Code Quality
+      - name: Go Linting
+        run: |
+          cd services/connector-agent
+          go install github.com/golangci/golangci-lint/cmd/golangci-lint@latest
+          golangci-lint run
+
+      # Node.js Code Quality
+      - name: Node.js Security Scan
+        run: |
+          cd services/zk-engine
+          npm install
+          npm audit --audit-level=high
+
+  # Tests
+  test:
+    name: Run Tests
+    runs-on: ubuntu-latest
+    needs: quality
+    
+    services:
+      postgres:
+        image: postgres:15
+        env:
+          POSTGRES_PASSWORD: postgres
+          POSTGRES_USER: postgres
+          POSTGRES_DB: test
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 5432:5432
+
+      redis:
+        image: redis:7
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+        ports:
+          - 6379:6379
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v4
+        with:
+          python-version: '3.11'
+
+      - name: Install Python test dependencies
+        run: |
+          pip install pytest pytest-cov httpx
+
+      - name: Run Python tests
+        run: |
+          cd services/control-plane
+          pytest tests/ -v --cov=. --cov-report=xml
+          
+      - name: Set up Go
+        uses: actions/setup-go@v4
+        with:
+          go-version: '1.21'
+
+      - name: Run Go tests
+        run: |
+          cd services/connector-agent
+          go test ./... -v -cover
+
+      - name: Upload coverage to Codecov
+        uses: codecov/codecov-action@v3
+        with:
+          file: ./services/control-plane/coverage.xml
+
+  # Build Docker Images
+  build:
+    name: Build Docker Images
+    runs-on: ubuntu-latest
+    needs: test
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/develop')
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Log in to Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/control-plane
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=sha
+
+      - name: Build and push Control Plane
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: services/control-plane/Dockerfile
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Repeat for other services...
+      - name: Build and push FHE Worker
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: services/fhe-cluster/Dockerfile
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/fhe-worker:${{ github.sha }}
+
+      - name: Build and push Federated Orchestrator
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: services/federated-orch/Dockerfile
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/federated-orch:${{ github.sha }}
+
+      - name: Build and push ZK Engine
+        uses: docker/build-push-action@v5
+        with:
+          context: .
+          file: services/zk-engine/Dockerfile
+          push: true
+          tags: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}/zk-engine:${{ github.sha }}
+
+  # Deploy to Development
+  deploy-dev:
+    name: Deploy to Development
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.ref == 'refs/heads/develop'
+    environment: development
+    
+    steps:
+      - name: Deploy to development
+        run: |
+          echo "Deploying to development environment"
+          # Add deployment commands here
+
+  # Deploy to Production
+  deploy-prod:
+    name: Deploy to Production
+    runs-on: ubuntu-latest
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    environment: production
+    
+    steps:
+      - name: Deploy to production
+        run: |
+          echo "Deploying to production environment"
+          # Add deployment commands here
+          # This should include Terraform apply, Helm charts, etc.
